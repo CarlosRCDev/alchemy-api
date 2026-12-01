@@ -94,7 +94,9 @@ Instead of `type` and its keys, the settings can give the SQLAlchemy url directl
 
 The url goes to SQLAlchemy as is, so pick the driver in it (`postgresql+psycopg://`,
 `mariadb+pymysql://`, `mysql+pymysql://`, `mssql+pymssql://`, `oracle+oracledb://`, `sqlite:///path.db`; async drivers for
-`AsyncConexion`) and URL-encode special characters in the password (`@` -> `%40`).
+`AsyncConexion`) and URL-encode special characters in the password (`@` -> `%40`, `#` -> `%23`).
+With `type` and separate `user`/`password` fields (or `DB_*` env vars) the password is
+escaped for you, so write it as is.
 A plain `postgresql://` uses psycopg2, which is not one of the extras.
 
 ### Filters

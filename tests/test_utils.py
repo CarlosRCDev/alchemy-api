@@ -1,6 +1,7 @@
 import pytest
 
 from alchemy_api.utils import DbException, error, read_cnx_data, read_file_reverse
+from sqlalchemy.engine import make_url
 
 
 def test_read_file_reverse_across_chunks(tmp_path):
@@ -110,3 +111,33 @@ def test_mysql_types(type_, expected):
 def test_mssql_type():
     cfg = {"type": "mssql", "server": "h", "port": 1433, "user": "u", "password": "p", "db": "d"}
     assert read_cnx_data(cfg)[0] == "mssql+pymssql://u:p@h:1433/d?charset=utf8"
+
+
+_SPECIAL_PASSWORD = "a#b@c:d/e%f?g h"
+
+
+@pytest.mark.parametrize("type_", ["psycopg", "mariadb", "async_mariadb", "mysql", "async_mysql", "mssql"])
+def test_password_special_chars(type_):
+    cfg = {"type": type_, "server": "h.example.com", "port": "5432", "user": "us.er",
+           "password": _SPECIAL_PASSWORD, "db": "d"}
+    url = make_url(read_cnx_data(cfg)[0])
+    assert url.password == _SPECIAL_PASSWORD
+    assert url.username == "us.er"
+    assert url.host == "h.example.com"
+    assert url.port == 5432
+    assert url.database == "d"
+
+
+def test_password_special_chars_oracle():
+    dsn = "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=x)))"
+    cfg = {"type": "oracle", "dsn": dsn, "user": "u", "password": _SPECIAL_PASSWORD}
+    url = make_url(read_cnx_data(cfg)[0])
+    assert url.password == _SPECIAL_PASSWORD
+    assert url.host == dsn
+
+
+def test_not_valid_port():
+    cfg = {"type": "psycopg", "server": "h", "port": "x", "user": "u", "password": "p", "db": "d"}
+    with pytest.raises(DbException) as exc:
+        read_cnx_data(cfg)
+    assert exc.value.status_code == 400
