@@ -1,7 +1,7 @@
 from collections import namedtuple
 import logging
 from os import getenv
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.engine.row import Row
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.engine.cursor import CursorResult
@@ -67,6 +67,27 @@ def _read_uri(cfg_data) -> str | None:
     return uri.strip()
 
 
+def _build_url(drivername:str, user, password, server=None, port=None, db=None, query:dict=None) -> str:
+    """SQLAlchemy url as text, with user and password escaped (a password may hold # @ : / % ?)"""
+    if port is not None and port != "":
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            raise DbException(error(f"Not valid port: {port}", 400)) from None
+    else:
+        port = None
+    url = URL.create(
+        drivername,
+        username=user,
+        password=password,
+        host=server,
+        port=port,
+        database=db,
+        query=query or {},
+    )
+    return url.render_as_string(hide_password=False)
+
+
 def read_cnx_data(cfg_data):
     uri = _read_uri(cfg_data)
     type_ = cfg_data.get("type", getenv("DB_TYPE"))
@@ -94,7 +115,7 @@ def read_cnx_data(cfg_data):
                 from oracledb import init_oracle_client
                 init_oracle_client()
             _logger.info("Oracle thick mode: %s", not is_thin_mode())
-        cnx_data = f"oracle+oracledb://{user}:{password}@{dsn}"
+        cnx_data = _build_url("oracle+oracledb", user, password, server=dsn)
     elif type_ in _MYSQL_TYPES:
         server = cfg_data.get("server", getenv("DB_SERVER"))
         port = cfg_data.get("port", getenv("DB_PORT"))
@@ -102,14 +123,14 @@ def read_cnx_data(cfg_data):
         password = cfg_data.get("password", getenv("DB_PASSWORD"))
         db = cfg_data.get("db", getenv("DB_DB"))
         driver, charset = _MYSQL_TYPES[type_]
-        cnx_data = f"{driver}://{user}:{password}@{server}:{port}/{db}?charset={charset}"
+        cnx_data = _build_url(driver, user, password, server, port, db, {"charset": charset})
     elif type_ == "mssql":
         server = cfg_data.get("server", getenv("DB_SERVER"))
         port = cfg_data.get("port", getenv("DB_PORT"))
         user = cfg_data.get("user", getenv("DB_USER"))
         password = cfg_data.get("password", getenv("DB_PASSWORD"))
         db = cfg_data.get("db", getenv("DB_DB"))
-        cnx_data = f"mssql+pymssql://{user}:{password}@{server}:{port}/{db}?charset=utf8"
+        cnx_data = _build_url("mssql+pymssql", user, password, server, port, db, {"charset": "utf8"})
     elif type_ == "sqlite":
         path = cfg_data.get("path", getenv("DB_PATH"))
         cnx_data = f"sqlite:///{path}"
@@ -119,7 +140,7 @@ def read_cnx_data(cfg_data):
         user = cfg_data.get("user", getenv("DB_USER"))
         password = cfg_data.get("password", getenv("DB_PASSWORD"))
         db = cfg_data.get("db", getenv("DB_DB"))
-        cnx_data = f"postgresql+psycopg://{user}:{password}@{server}:{port}/{db}"
+        cnx_data = _build_url("postgresql+psycopg", user, password, server, port, db)
     else:
         raise DbException(error(f"Not valid type: {type_}", 400)) from None
     _config_log = cfg_data.get("log", {})
