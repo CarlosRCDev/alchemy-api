@@ -33,3 +33,6 @@ deployments/config_mcp.json
 /.agents/
 /AGENTS.md
 /CLAUDE.md
+
+# openspec-viewer local notes
+.openspec-viewer/

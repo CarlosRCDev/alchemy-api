@@ -35,6 +35,9 @@ down are not code failures.
 
 - `alchemy_api/conexion.py` — `Conexion` (sync): reflection, `select` (incl. `join`), `insert`,
   `update`, `delete`, `exec_sql`, `tables`, `schema`, filters, modifiers, rotated file log.
+  Tables/views are reflected once in `__init__` (`post_conexion`): a table created afterwards is
+  invisible to that connection, so create tables before `Conexion(...)` or build a new one (see the
+  `orders_table` fixture).
 - `alchemy_api/async_conexion.py` — `AsyncConexion(Conexion)`, same API, built with
   `await AsyncConexion.create(...)`; overrides `select/insert/update/delete/exec_sql`.
 - `alchemy_api/api_db.py` — Flask blueprints (`api_db`, `api_log`, `api_log_delete`); config in
@@ -59,6 +62,8 @@ down are not code failures.
   in `AsyncConexion`; put shared logic (filters, column checks, join, modifiers) in `Conexion` helpers.
 - **Flask and FastAPI stay in step.** Same endpoints, bodies, status codes and permission names in
   `api_db.py` and `api_fastapi.py`; update the endpoint table in `README.md` too.
+- **REST and MCP stay in step.** `mcp_server.py` reuses `permissions.py` and the `Conexion` guards;
+  a change to an operation, a permission name or a safety guard must also land there.
 - **Errors**: raise `DbException(error(text, status_code))` with `from None`; never leak raw driver
   exceptions. Respect `self._raise` for column validation.
 - **Safety guards are intentional, do not weaken**: `update`/`delete` require `filterby` and refuse a
@@ -78,7 +83,9 @@ down are not code failures.
 - **Tests**: add them to the generic files so fixtures run them on every backend (`cnx`,
   `cnx_no_raise`, `db_cfg`, `async_db_cfg`, `roles`, `tables`). Backend-specific tests skip themselves
   via the `backend` fixture (see `tests/test_oracle.py`, `tests/test_mssql.py`). The `users` fixture
-  table is dropped and recreated per test.
+  table is dropped and recreated per test. A new backend needs `tests/settings/<name>.json`, an
+  `ASYNC_DRIVERS` prefix in `tests/conftest.py` when an async driver exists, and a service in
+  `.github/workflows/publish.yml`; `-k config_<name>` selects that run.
 - **Style**: English for code, comments, docs and commit messages; type hints in the existing
   `name:type` style; small private helpers prefixed with `_`.
 - Public API changes (arguments, filter/join shapes, endpoints, settings keys, CLI options) need a
@@ -101,6 +108,8 @@ down are not code failures.
 ## Secrets / local files
 
 - Do not read `.env`, `.env.*`, `.publish.env` or `publish.sh` (credentials; denied in `.claude/settings.json`).
+- `AGENTS.md` and `CLAUDE.md` are tracked even though `.gitignore` lists them (ignore rules do not
+  apply to tracked files): edits show in `git status` and should be committed together.
 - Root `settings/` is git-ignored local config (real credentials). `tests/settings/` is versioned and
   holds only test credentials. `deployments/config*.json` are ignored; only `*.example.json` is versioned.
 - Generated at runtime, don't commit: `dist/`, `db/`, `logdb/`, `tests/db/`, `example/db/`, `example/logdb/`.
